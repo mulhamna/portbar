@@ -53,7 +53,12 @@ test('group related ports by project and by container within its runtime', () =>
 })
 
 test('format uptime and resource usage without assigning a shared runtime’s memory', () => {
+  assert.equal(duration(59), '59s')
+  assert.equal(duration(60), '1m')
+  assert.equal(duration(3660), '1h 1m')
   assert.equal(duration(90000), '1d 1h')
+  assert.equal(memory(1023), '1023 KB')
   assert.equal(memory(1024), '1 MB')
+  assert.equal(memory(1536 * 1024), '1.5 GB')
   assert.equal(memory(null), '—')
 })
