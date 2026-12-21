@@ -133,6 +133,18 @@ make smoke
 
 To package locally, install both Apple targets on macOS with `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. Run `make bundle` on each build host. Find the artifacts in `build/release/`.
 
+## Continuous integration
+
+[GitHub Actions](https://github.com/mulhamna/portbar/actions/workflows/ci.yml) runs five checks for pull requests to `main` and pushes to `main`.
+
+| Check | Runners | Scope |
+| --- | --- | --- |
+| Formatting, UI model and packaging scripts | Ubuntu 24.04 | Rust formatting, frontend syntax, UI model tests with coverage, ShellCheck and Ruby syntax |
+| Scanner and standalone CLI | macOS 15 and Ubuntu 24.04 | Clippy, core and CLI tests, CLI build without desktop libraries, loopback listener and simulated Docker and Podman mappings |
+| Tauri desktop | macOS 15 and Ubuntu 24.04 | Clippy, desktop tests and a build with the frontend embedded |
+
+Run `make check` and `make smoke` for local development. The coverage report measures `ui/model.js`. Native tray behavior and package installation still need manual checks.
+
 ## License
 
 [MIT](LICENSE)
