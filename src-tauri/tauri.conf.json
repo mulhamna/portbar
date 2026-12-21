@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PortBar",
+  "version": "3.4.0",
+  "identifier": "com.portbar.PortBar",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "title": "PortBar",
+      "width": 820,
+      "height": 566,
+      "minWidth": 480,
+      "minHeight": 350,
+      "center": true,
+      "backgroundThrottling": "disabled"
+    }],
+    "security": {
+      "capabilities": [{
+        "identifier": "tray-events",
+        "windows": ["main"],
+        "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:app:allow-set-app-theme"]
+      }],
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "publisher": "PortBar contributors",
+    "active": true,
+    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "category": "DeveloperTool",
+    "shortDescription": "Inspect local TCP ports, projects and containers",
+    "macOS": { "minimumSystemVersion": "14.0" },
+    "linux": { "deb": { "depends": ["lsof", "procps", "xdg-utils", "libwebkit2gtk-4.1-0", "libgtk-3-0", "libxdo3", "libayatana-appindicator3-1"] } }
+  }
+}
