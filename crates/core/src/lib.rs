@@ -1,13 +1,21 @@
 mod containers;
 mod detect;
+#[cfg(windows)]
+mod windows;
+#[cfg(unix)]
+use std::path::Path;
+#[cfg(windows)]
+use windows::local;
+#[cfg(windows)]
+pub use windows::terminate;
 
 use serde::Serialize;
+#[cfg(any(unix, test))]
+use std::{collections::BTreeMap, process};
 use std::{
-    collections::BTreeMap,
     io::Read,
     net::IpAddr,
-    path::Path,
-    process::{self, Command, Stdio},
+    process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -42,6 +50,11 @@ pub struct PortEntry {
 
 // Drain stdout while the command runs. A stopped VM must not stall watch mode.
 fn run(mut cmd: Command) -> Result<String, String> {
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(
+        &mut cmd,
+        windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
+    );
     let tool = cmd.get_program().to_string_lossy().into_owned();
     let mut child = cmd
         .env("LC_ALL", "C")
@@ -79,6 +92,7 @@ fn run(mut cmd: Command) -> Result<String, String> {
     }
 }
 
+#[cfg(unix)]
 fn output(tool: &str, args: &[&str]) -> Result<String, String> {
     let mut cmd = Command::new(tool);
     cmd.args(args);
@@ -92,12 +106,14 @@ fn exposed(addr: &str) -> bool {
             .is_ok_and(|ip| ip.to_canonical().is_loopback())
 }
 
+#[cfg(any(unix, test))]
 fn endpoint(value: &str) -> Option<(&str, u16)> {
     let (host, port) = value.rsplit_once(':')?;
     let port = port.parse().ok()?;
     (port != 0).then_some((host.trim_matches(['[', ']']), port))
 }
 
+#[cfg(any(unix, test))]
 fn listeners(raw: &str, uid: u32, include_all: bool) -> Vec<PortEntry> {
     let (mut pid, mut name, mut owned) = (0, "", false);
     let mut rows = BTreeMap::new();
@@ -136,6 +152,7 @@ fn listeners(raw: &str, uid: u32, include_all: bool) -> Vec<PortEntry> {
     rows.into_values().collect()
 }
 
+#[cfg(unix)]
 fn local(include_all: bool) -> Result<Vec<PortEntry>, String> {
     let sockets = output("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcun"])?;
     // SAFETY: geteuid takes no arguments.
@@ -223,6 +240,7 @@ pub fn scan(include_all: bool) -> Result<Vec<PortEntry>, String> {
 }
 
 // Never signal a process group, a VM helper or an unrelated PID after a rebind.
+#[cfg(unix)]
 pub fn terminate(pid: u32, port: u16) -> Result<(), String> {
     if !(2..=i32::MAX as u32).contains(&pid) || pid == process::id() || port == 0 {
         return Err("Invalid process or port".into());

@@ -1,15 +1,22 @@
 use super::PortEntry;
+#[cfg(any(unix, test))]
+use std::path::Path;
+#[cfg(unix)]
 use std::{
     fs::OpenOptions,
     io::{BufReader, Read},
     os::unix::fs::OpenOptionsExt,
-    path::Path,
 };
 
 pub fn hidden(name: &str) -> bool {
     matches!(
         name,
-        "rapportd"
+        "System"
+            | "svchost"
+            | "lsass"
+            | "services"
+            | "wininit"
+            | "rapportd"
             | "ARDAgent"
             | "Electron"
             | "Postman"
@@ -22,6 +29,7 @@ pub fn hidden(name: &str) -> bool {
         .any(|p| name.starts_with(p))
 }
 
+#[cfg(any(unix, test))]
 fn elapsed(raw: &str) -> Option<u64> {
     let (days, time) = raw.split_once('-').unwrap_or(("0", raw));
     let clock = time
@@ -33,6 +41,7 @@ fn elapsed(raw: &str) -> Option<u64> {
         .checked_add(clock)
 }
 
+#[cfg(any(unix, test))]
 pub fn stats(row: &mut PortEntry, line: &str) {
     let mut rest = line;
     let mut field = || {
@@ -63,6 +72,13 @@ pub fn stats(row: &mut PortEntry, line: &str) {
     .into();
 }
 
+#[cfg(windows)]
+fn package(_: &str) -> Option<&'static str> {
+    // Windows exposes the executable path, not a reliable project directory.
+    None
+}
+
+#[cfg(unix)]
 fn package(path: &str) -> Option<&'static str> {
     // A listener can have an arbitrary working directory, including a FIFO named package.json.
     let file = OpenOptions::new()
@@ -95,9 +111,8 @@ fn package(path: &str) -> Option<&'static str> {
 
 fn process_type(name: &str) -> &'static str {
     match name {
-        "rapportd" | "controlcenter" | "controlce" | "launchd" | "systemd" | "avahi-daemon" => {
-            "System service"
-        }
+        "system" | "svchost" | "services" | "lsass" | "wininit" | "rapportd" | "controlcenter"
+        | "controlce" | "launchd" | "systemd" | "avahi-daemon" => "System service",
         n if n.starts_with("com.apple.") => "System service",
         "ardagent" | "screensharingd" | "xrdp" | "x11vnc" => "Remote desktop",
         "cupsd" => "Printing",

@@ -1,8 +1,16 @@
 use super::{detect, exposed, run, Container, PortEntry};
-use std::{collections::BTreeMap, env, path::PathBuf, process::Command};
+#[cfg(unix)]
+use std::path::PathBuf;
+use std::{collections::BTreeMap, env, process::Command};
 
 const FORMAT: &str = "{{.Names}}\t{{.Image}}\t{{.Ports}}";
 
+#[cfg(windows)]
+fn cli(tool: &str) -> Command {
+    Command::new(tool)
+}
+
+#[cfg(unix)]
 fn cli(tool: &str) -> Command {
     let mut paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
     if let Some(home) = env::var_os("HOME") {
@@ -41,7 +49,13 @@ pub fn docker() -> Result<String, String> {
             run(inspect)?.trim().to_owned()
         }
     };
+    #[cfg(windows)]
+    if !local_pipe(&endpoint) {
+        return Ok(String::new());
+    }
+    #[cfg(unix)]
     let socket = endpoint.strip_prefix("unix://").map(PathBuf::from);
+    #[cfg(unix)]
     if !socket.is_some_and(|path| {
         path.is_absolute() && !path.canonicalize().unwrap_or(path).ends_with("podman.sock")
     }) {
@@ -54,7 +68,17 @@ pub fn docker() -> Result<String, String> {
     run(cmd)
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(windows, test))]
+fn local_pipe(endpoint: &str) -> bool {
+    matches!(
+        endpoint,
+        "npipe:////./pipe/docker_engine"
+            | "npipe:////./pipe/dockerDesktopLinuxEngine"
+            | "npipe:////./pipe/dockerDesktopWindowsEngine"
+    )
+}
+
+#[cfg(any(windows, target_os = "macos", test))]
 fn machine(connections: &str) -> Option<&str> {
     connections.lines().find_map(|line| {
         let mut fields = line.split('\t');
@@ -82,7 +106,7 @@ pub fn podman() -> Result<String, String> {
         return Ok(String::new());
     }
     let mut cmd = cli("podman");
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let mut list = cli("podman");
         list.args([
@@ -123,7 +147,9 @@ pub fn helper(process: &str) -> bool {
         "virtiofs",
         "lima",
         "vfkit",
-        "wslhost",
+        "wsl",
+        "vmmem",
+        "vmcompute",
         "com.apple.virtualization",
     ]
     .iter()
@@ -202,6 +228,15 @@ pub fn merge(rows: &mut Vec<PortEntry>, runtime: &str, raw: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn docker_desktop_uses_local_pipes_only() {
+        assert!(local_pipe("npipe:////./pipe/dockerDesktopLinuxEngine"));
+        assert!(local_pipe("npipe:////./pipe/docker_engine"));
+        assert!(!local_pipe("npipe:////server/pipe/docker_engine"));
+        assert!(!local_pipe("tcp://localhost:2375"));
+        assert!(helper("wslrelay"));
+    }
+
     #[test]
     fn only_default_loopback_machine() {
         assert_eq!(
