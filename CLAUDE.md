@@ -2,7 +2,7 @@
 
 ## Architecture
 
-PortBar targets macOS 14+ and Linux. Keep scanning independent of desktop dependencies.
+PortBar targets macOS 14+, Linux and Windows. Keep scanning independent of desktop dependencies.
 
 - `crates/core` owns the Rust scanner, bind scope, health, framework detection, Docker and Podman mappings and termination guards. Use structured process arguments and bounded subprocesses.
 - `crates/cli` provides the standalone `portbar-cli` binary. Preserve JSON output and terminal confirmation.
@@ -22,10 +22,10 @@ Run a smoke test after code changes and before shipping.
 4. Start a temporary local HTTP server. Verify that watch mode adds the row and removes it after the server exits.
 5. Stop only test instances you started. Verify both desktop themes and the minimum window size after UI changes.
 
-Use `make bundle` for local packaging. See README.md for prerequisites. Keep user paths and real process lists out of fixtures and screenshots.
+Use `make bundle` on Unix and `scripts/package.ps1` on Windows. See README.md for prerequisites. Keep user paths and real process lists out of fixtures and screenshots.
 
 ## Releases
 
 Use conventional commits. Release Please maintains the manifest, changelog, Cargo versions and Tauri version. Do not edit release versions manually. Use a Release-As footer to force a specific version.
 
-The release workflow packages universal macOS and Linux x86_64 binaries, uploads them with SHA256SUMS and updates both Homebrew packages via TAP_TOKEN. Manual dispatch accepts existing Rust release tags. Follow the local Git authentication, branch and remote approval rules.
+The release workflow packages universal macOS binaries and x64 and ARM64 builds for Linux and Windows. It checks all 12 packages and both installers, uploads them with SHA256SUMS and updates both Homebrew packages via TAP_TOKEN. Release Please creates a draft. Publish it only after verifying the uploaded assets. Manual dispatch accepts an existing draft or release tag. Follow the local Git authentication, branch and remote approval rules.
