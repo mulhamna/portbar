@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-cli = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / "portbar-cli"
+cli = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug" / ("portbar-cli.exe" if os.name == "nt" else "portbar-cli")
 
 
 def scan(env):
@@ -20,6 +20,11 @@ with socket.create_server(("127.0.0.1", 0)) as server:
         row["port"] == port and row["pid"] == os.getpid() and not row["exposed"]
         for row in scan(os.environ)
     ), "Missing loopback listener or incorrect process attribution"
+
+# The fake Unix runtime clients below use /bin/sh. Windows tests cover pipe
+# selection and mapping in the core crate.
+if os.name == "nt":
+    raise SystemExit(0)
 
 with tempfile.TemporaryDirectory() as tmp:
     env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"])
