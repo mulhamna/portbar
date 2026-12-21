@@ -9,9 +9,38 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  quality:
+    name: Formatting, UI model and packaging scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Check frontend syntax and test the UI model with coverage
+        run: |
+          node --check ui/app.js
+          node --experimental-test-coverage --test-coverage-include='ui/model.js' --test tests/ui*.mjs
+      - name: Check shell scripts and Homebrew templates
+        run: |
+          shellcheck scripts/*.sh
+          ruby -c scripts/portbar.rb
+          ruby -c scripts/portbar-cli.rb
+
+  cli:
+    name: Scanner and standalone CLI (${{ matrix.os }})
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-15, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
@@ -19,15 +48,42 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-      - uses: actions/setup-node@v4
+          components: clippy
+      - name: Install Linux scanner tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lsof procps
+      - name: Lint scanner and CLI
+        run: cargo clippy --locked -p portbar-core -p portbar-cli --all-targets --all-features -- -D warnings
+      - name: Test scanner and CLI
+        run: cargo test --locked -p portbar-core -p portbar-cli
+      - name: Build CLI without desktop dependencies
+        run: cargo build --locked -p portbar-cli
+      - name: Check loopback ownership and Docker and Podman mappings
+        run: python3 scripts/smoke.py
+
+  desktop:
+    name: Tauri desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-      - name: Install Linux dependencies
+          components: clippy
+      - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-dev libxdo-dev libssl-dev lsof procps
-      - run: make check
-      - run: python3 scripts/smoke.py
+            librsvg2-dev libxdo-dev libssl-dev
+      - name: Lint Tauri commands and desktop integration
+        run: cargo clippy --locked -p portbar --all-targets --all-features -- -D warnings
+      - name: Test desktop commands
+        run: cargo test --locked -p portbar
+      - name: Build desktop with embedded frontend
+        run: cargo build --locked -p portbar --features custom-protocol
