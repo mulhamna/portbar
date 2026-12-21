@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]
+        os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
@@ -60,30 +60,15 @@ jobs:
         run: cargo test --locked -p portbar-core -p portbar-cli
       - name: Build CLI without desktop dependencies
         run: cargo build --locked -p portbar-cli
-      - name: Check loopback ownership and Docker and Podman mappings
+      - name: Check listener ownership and runtime integration
         run: python3 scripts/smoke.py
 
-  desktop:
-    name: Tauri desktop (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - name: Install Linux desktop dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-dev libxdo-dev libssl-dev
-      - name: Lint Tauri commands and desktop integration
-        run: cargo clippy --locked -p portbar --all-targets --all-features -- -D warnings
-      - name: Test desktop commands
-        run: cargo test --locked -p portbar
-      - name: Build desktop with embedded frontend
-        run: cargo build --locked -p portbar --features custom-protocol
+      - name: Test Windows installer selection
+        if: runner.os == 'Windows'
+        run: ./scripts/install.ps1 -Component both -Version 4.0.0 -DryRun
+      - name: Test Unix installer selection
+        if: runner.os != 'Windows'
+        run: bash scripts/install.sh both --version 4.0.0 --dry-run
+
+  packages:
+    uses: ./.github/workflows/packages.yml

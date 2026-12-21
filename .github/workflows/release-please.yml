@@ -37,40 +37,13 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   release-build:
-    name: Package ${{ matrix.os }}
     needs: release-please
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.releases_created == 'true') }}
-    strategy:
-      matrix:
-        os: [macos-15, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-    env:
-      TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
-    steps:
-      - run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ env.TAG }}
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-dev libxdo-dev libssl-dev lsof procps
-      - run: make bundle
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packages-${{ matrix.os }}
-          path: build/release/
-          if-no-files-found: error
+    uses: ./.github/workflows/packages.yml
+    with:
+      tag: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
 
   publish:
     needs: [release-please, release-build]
@@ -81,24 +54,28 @@ jobs:
     env:
       TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          pattern: packages-*
+          name: verified-release
           path: packages
-          merge-multiple: true
       - name: Publish binaries and checksums
         working-directory: packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          sha256sum -- *.dmg *.deb *.tar.gz > SHA256SUMS
-          gh release upload "$TAG" ./* --clobber
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha256sum --check SHA256SUMS
+          mapfile -t files < <(awk '{print $2}' SHA256SUMS)
+          gh release upload "$TAG" "${files[@]}" --clobber
+          gh release upload "$TAG" SHA256SUMS --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name' > uploaded.txt
+          for asset in "${files[@]}" SHA256SUMS; do grep -Fxq "$asset" uploaded.txt; done
       - name: Check out Homebrew tap
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: mulhamna/homebrew-tap
           path: tap
