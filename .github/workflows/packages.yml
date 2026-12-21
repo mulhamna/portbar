@@ -2,6 +2,9 @@ name: Native packages
 on:
   workflow_call:
     inputs:
+      revision:
+        type: string
+        default: ''
       tag:
         type: string
         default: ''
@@ -22,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag || github.sha }}
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -66,7 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag || github.sha }}
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:

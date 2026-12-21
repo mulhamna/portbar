@@ -4,6 +4,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
+      "draft": true,
       "package-name": "portbar",
       "extra-files": [
         { "type": "toml", "path": "Cargo.toml", "jsonpath": "$.workspace.package.version" },

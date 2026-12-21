@@ -3,15 +3,10 @@ name: Release
 on:
   push:
     branches: [main]
-  # Recovery path. release-please creates the GitHub release before it finishes,
-  # so a transient API failure after that point leaves a published release whose
-  # build job never ran — and re-running cannot help, because release-please then
-  # sees the release already exists and reports nothing created. This lets the
-  # build and publish steps be pointed at an existing tag on their own.
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing Rust/Tauri release tag to rebuild, e.g. v4.0.0"
+        description: "Existing PortBar draft or release to rebuild, e.g. v4.0.0"
         required: true
         type: string
 
@@ -21,48 +16,62 @@ permissions:
 
 jobs:
   release-please:
-    name: Release PR / tag
-    # A manual run is for republishing a tag that already exists; it must not
-    # open or merge anything.
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    name: Release PR or draft
+    runs-on: ubuntu-24.04
     outputs:
-      releases_created: ${{ steps.release.outputs.releases_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      tag: ${{ steps.source.outputs.tag }}
+      revision: ${{ steps.source.outputs.revision }}
     steps:
       - uses: googleapis/release-please-action@v4
+        if: github.event_name == 'push'
         id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: Resolve the exact draft commit or an existing tag
+        if: github.event_name == 'workflow_dispatch' || steps.release.outputs.releases_created == 'true'
+        id: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || steps.release.outputs.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish)
+          revision="refs/tags/$TAG"
+          if [[ $(jq -r .isDraft <<< "$release") == true ]]; then
+            revision=$(jq -r .targetCommitish <<< "$release")
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
 
   release-build:
     needs: release-please
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.releases_created == 'true') }}
+    if: needs.release-please.outputs.revision != ''
     permissions:
       contents: read
     uses: ./.github/workflows/packages.yml
     with:
-      tag: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
+      tag: ${{ needs.release-please.outputs.tag }}
+      revision: ${{ needs.release-please.outputs.revision }}
 
   publish:
     needs: [release-please, release-build]
-    if: ${{ !cancelled() && needs.release-build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
+      TAG: ${{ needs.release-please.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ needs.release-please.outputs.revision }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: verified-release
           path: packages
-      - name: Publish binaries and checksums
+      - name: Upload and verify every asset before publishing
         working-directory: packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -74,6 +83,9 @@ jobs:
           gh release upload "$TAG" SHA256SUMS --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name' > uploaded.txt
           for asset in "${files[@]}" SHA256SUMS; do grep -Fxq "$asset" uploaded.txt; done
+          if [[ $(gh release view "$TAG" --json isDraft --jq .isDraft) == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi
       - name: Check out Homebrew tap
         uses: actions/checkout@v6
         with:
