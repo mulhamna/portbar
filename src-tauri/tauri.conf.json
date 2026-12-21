@@ -29,7 +29,7 @@
   "bundle": {
     "publisher": "PortBar contributors",
     "active": true,
-    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
     "category": "DeveloperTool",
     "shortDescription": "Inspect local TCP ports, projects and containers",
     "macOS": { "minimumSystemVersion": "14.0" },

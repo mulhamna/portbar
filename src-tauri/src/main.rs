@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod updates;
 
 use portbar_core::PortEntry;
@@ -108,6 +110,15 @@ fn tray_icon(
         _ => return Err("Choose a valid tray icon".into()),
     }
     .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    return tray
+        .set_tooltip(Some(if title.is_empty() {
+            "PortBar".into()
+        } else {
+            format!("PortBar · {title} ports")
+        }))
+        .map_err(|e| e.to_string());
+    #[cfg(not(windows))]
     tray.set_title(Some(title)).map_err(|e| e.to_string())
 }
 
@@ -225,7 +236,7 @@ fn main() {
                 // Linux desktops may not have a tray host. Keep the taskbar entry available.
                 #[cfg(target_os = "linux")]
                 let result = window.minimize();
-                #[cfg(target_os = "macos")]
+                #[cfg(any(windows, target_os = "macos"))]
                 let result = window.hide();
                 if result.is_ok() {
                     api.prevent_close();

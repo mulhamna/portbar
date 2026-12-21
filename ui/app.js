@@ -330,6 +330,7 @@ function applyHeader() {
 
 function initHeader(saved) {
   const mac = navigator.platform.startsWith('Mac')
+  if (navigator.platform.startsWith('Win')) $('#inlineLabel').textContent = 'Tooltip count'
   $('#customOption').hidden = !mac
   if (!mac) $('[aria-controls=menuBar]').textContent = 'Tray'
   const field = $('#traySymbol')

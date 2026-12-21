@@ -274,6 +274,7 @@ dialog label { gap: 10px; flex: 1 }
 #trayIcons { margin-top: 14px }
 #menuBar .choices { grid-template-columns: 86px 1fr }
 #menuBar .tray-styles span { height: 62px; flex-direction: column }
+#inlineLabel { font-style: normal }
 .tray-styles b { display: flex; align-items: center; gap: 4px; height: 18px }
 .tray-styles b.badge, .tray-styles b:not(.badge) svg {
   background: #5241ae; border-radius: 5px; padding: 0 5px;
