@@ -1,66 +1,36 @@
-# PortBar — dev / test shortcuts
-# Usage: `make run`, `make smoke`, `make test-ports`, `make stop`
-
-PROJECT   := PortBar.xcodeproj
-SCHEME    := PortBar
-DERIVED   := build
-APP       := $(DERIVED)/Build/Products/Debug/PortBar.app
-
 .DEFAULT_GOAL := help
+.PHONY: help build run cli test check release bundle clean smoke
 
-.PHONY: help
-help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+help: ## Show available commands
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-.PHONY: check-xcode
-check-xcode: ## Verify full Xcode is selected (not just CLT)
-	@xcodebuild -version >/dev/null 2>&1 || { \
-		echo "✗ Full Xcode required. Run:"; \
-		echo "    sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"; \
-		exit 1; }
-	@echo "✓ $$(xcodebuild -version | head -1)"
+build: ## Build the desktop app and CLI
+	cargo build --locked --workspace
 
-.PHONY: build
-build: check-xcode ## Build Debug into ./build
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
-		-derivedDataPath $(DERIVED) build
+run: ## Run PortBar
+	cargo run --locked -p portbar
 
-.PHONY: run
-run: build stop ## Build, launch, confirm alive
-	open $(APP)
-	@sleep 1; pgrep -x PortBar >/dev/null && echo "✓ PortBar running (⚡ in menu bar)" || echo "✗ not running"
+cli: ## Run just the CLI, e.g. make cli ARGS="--all --json"
+	cargo run --locked -p portbar-cli -- $(ARGS)
 
-.PHONY: stop
-stop: ## Kill any running PortBar instance
-	@pkill -x PortBar 2>/dev/null || true
+test: ## Run Rust and UI tests
+	cargo test --locked --workspace
+	node --test tests/ui*.mjs
 
-.PHONY: test-ports
-test-ports: ## Spawn 3 test servers (local, LAN-exposed, Vite range)
-	@python3 -m http.server 8888 --bind 127.0.0.1 >/dev/null 2>&1 & echo "  :8888  local-only  → expect NO antenna, globe present"
-	@python3 -m http.server 8890 --bind 0.0.0.0   >/dev/null 2>&1 & echo "  :8890  LAN-exposed → expect ORANGE antenna + globe"
-	@python3 -m http.server 5173                  >/dev/null 2>&1 & echo "  :5173  Vite range  → expect globe present (bug #3)"
-	@echo "Click the ⚡ menu bar icon and verify. Then: make kill-ports"
+check: ## Format check, lint, test and build
+	cargo fmt --all -- --check
+	cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+	$(MAKE) test
+	$(MAKE) build
 
-.PHONY: kill-ports
-kill-ports: ## Kill the test servers
-	@pkill -f "http.server" 2>/dev/null || true
-	@echo "test servers killed"
+smoke: build ## Check the scanner against an ephemeral loopback listener
+	python3 scripts/smoke.py
 
-.PHONY: smoke
-smoke: run test-ports ## Full smoke: build, run, spawn test ports
-	@echo ""
-	@echo "Manual checks:"
-	@echo "  1. :8890 shows orange antenna 📡, :8888 does not"
-	@echo "  2. :5173 shows globe button"
-	@echo "  3. Turn Watch OFF, click ✕ on a row → row vanishes <1s (bug #1)"
-	@echo "  4. ⚡ count drops when you run 'make kill-ports'"
+release: ## Build optimized binaries
+	cargo build --locked --workspace --release
 
-.PHONY: release
-release: check-xcode ## Build Release configuration
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release \
-		-derivedDataPath $(DERIVED) build
+bundle: ## Package the desktop app and CLI for distribution
+	bash scripts/package.sh
 
-.PHONY: clean
-clean: ## Remove build output
-	rm -rf $(DERIVED)
+clean: ## Remove Cargo build output
+	cargo clean

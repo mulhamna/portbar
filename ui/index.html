@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PortBar</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <svg id="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M13 2 4 14h7l-1 8 10-13h-7l2-7Z"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
+    <symbol id="rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1 5m1-11v6h-6"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12l9-5M3 7l9 5m-4.5-7.5 9 5"/></symbol>
+    <symbol id="screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></symbol>
+    <symbol id="network" viewBox="0 0 24 24"><path d="M7 7a7 7 0 0 0 0 10M4 4a11 11 0 0 0 0 16M17 7a7 7 0 0 1 0 10m3-13a11 11 0 0 1 0 16"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M14 3h7v7m0-7L10 14"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><rect x="10" y="10" width="4" height="4" fill="currentColor"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10M7 5a9 9 0 1 0 10 0"/></symbol>
+  </svg>
+
+  <header>
+    <div class="line" id="toolbar">
+      <svg class="mark" aria-hidden="true"><use href="#bolt"/></svg>
+      <h1>Listening ports</h1><span id="count">–</span>
+      <button id="watch" class="push" aria-label="Watch"><svg aria-hidden="true"><use href="#pulse"/></svg><span>Watch</span></button>
+      <button id="refresh" title="Refresh" aria-label="Refresh"><svg aria-hidden="true"><use href="#rotate"/></svg><span>Refresh</span></button>
+      <button id="settings" title="Settings" aria-label="Settings"><svg aria-hidden="true"><use href="#sliders"/></svg><span>Settings</span></button>
+    </div>
+    <div class="line">
+      <label class="search">
+        <svg aria-hidden="true"><use href="#search"/></svg>
+        <input type="search" id="query" placeholder="Search ports and services" aria-label="Search ports, processes, projects or images">
+      </label>
+      <div class="modes" role="group" aria-label="Port filter">
+        <button data-mode="filtered" title="Hide system and helper processes">Filtered</button>
+        <button data-mode="all" title="Include system and helper processes">All</button>
+        <button data-mode="containers"><svg aria-hidden="true"><use href="#cube"/></svg>Containers</button>
+      </div>
+    </div>
+  </header>
+  <div id="warning" role="alert" hidden></div>
+  <main tabindex="0" aria-label="Scrollable port list">
+    <table aria-label="Listening TCP ports">
+      <thead><tr></tr></thead>
+      <tbody></tbody>
+    </table>
+    <section id="empty">
+      <svg aria-hidden="true"><use href="#pulse"/></svg>
+      <h2>Scanning ports…</h2>
+      <p></p>
+      <button id="retry" class="bordered" hidden>Retry</button>
+    </section>
+  </main>
+  <footer>
+    <svg aria-hidden="true"><use href="#clock"/></svg><span id="timestamp">Scanning…</span>
+    <span id="summary"></span>
+    <div class="line" id="scrollControls" hidden>
+      <button id="left" title="Scroll left" aria-label="Scroll left"><svg aria-hidden="true"><use href="#up"/></svg></button>
+      <button id="right" title="Scroll right" aria-label="Scroll right"><svg aria-hidden="true"><use href="#down"/></svg></button>
+    </div>
+    <button id="quit" class="push"><svg aria-hidden="true"><use href="#power"/></svg>Quit</button>
+  </footer>
+  <div id="message" role="status" hidden></div>
+
+  <dialog id="preferences" aria-label="Settings" closedby="any">
+    <div class="line pref-nav">
+      <button aria-controls="general" aria-pressed="true">Settings</button>
+      <button aria-controls="menuBar" aria-pressed="false">Menu bar</button>
+      <button aria-controls="columnEditor" aria-pressed="false">Table columns</button>
+      <button class="push" id="done" aria-label="Close settings"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <section id="general">
+      <div class="line" id="preview" aria-hidden="true"></div>
+      <div class="choices">
+        <span id="theme-label">Theme</span>
+        <div class="modes" role="radiogroup" aria-labelledby="theme-label">
+          <label><input type="radio" name="theme" value="system" checked><span>System</span></label>
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        </div>
+        <span id="icon-label">Header icon</span>
+        <div class="modes" role="radiogroup" aria-labelledby="icon-label">
+          <label><input type="radio" name="headerIcon" value="bolt" checked><span><svg aria-hidden="true"><use href="#bolt"/></svg>Bolt</span></label>
+          <label><input type="radio" name="headerIcon" value="pulse"><span><svg aria-hidden="true"><use href="#pulse"/></svg>Activity</span></label>
+          <label><input type="radio" name="headerIcon" value="cube"><span><svg aria-hidden="true"><use href="#cube"/></svg>Cube</span></label>
+          <label><input type="radio" name="headerIcon" value="hidden"><span>Hidden</span></label>
+        </div>
+        <span id="toolbar-label">Toolbar</span>
+        <div class="modes" role="radiogroup" aria-labelledby="toolbar-label">
+          <label><input type="radio" name="toolbarStyle" value="compact" checked><span>Compact</span></label>
+          <label><input type="radio" name="toolbarStyle" value="icons"><span>Icons only</span></label>
+          <label><input type="radio" name="toolbarStyle" value="labels"><span>Icons and labels</span></label>
+        </div>
+      </div>
+      <div class="switches">
+        <label><input type="checkbox" id="autoWatch">Watch every 3 seconds on launch</label>
+        <label><input type="checkbox" id="defaultShowAll">Show all ports on launch</label>
+        <label><input type="checkbox" id="notifyOnNewPort">Notify me when a new port opens</label>
+      </div>
+      <div class="line updates">
+        <span id="version">PortBar</span>
+        <button class="push bordered" id="update">Check for updates</button>
+        <button class="bordered" id="upgrade" hidden>Upgrade &amp; restart</button>
+      </div>
+      <p role="status" id="updateStatus"></p>
+    </section>
+    <section id="menuBar" hidden>
+      <div class="line bar-preview"><span>Preview</span><strong class="line push" id="trayPreview"></strong></div>
+      <div class="choices">
+        <span id="style-label">Display</span>
+        <div class="modes tray-styles" role="radiogroup" aria-labelledby="style-label">
+          <label><input type="radio" name="trayStyle" value="icon" checked><span><b aria-hidden="true"><svg><use href="#bolt"/></svg></b>Icon only</span></label>
+          <label><input type="radio" name="trayStyle" value="inline"><span><b aria-hidden="true"><svg><use href="#bolt"/></svg><strong>0</strong></b><em id="inlineLabel">Icon + count</em></span></label>
+          <label><input type="radio" name="trayStyle" value="badge"><span><b aria-hidden="true" class="badge"><strong>0</strong></b>Count badge</span></label>
+          <label><input type="radio" name="trayStyle" value="boltBadge"><span><b aria-hidden="true" class="badge"><svg><use href="#bolt"/></svg><strong>0</strong></b>Bolt + count</span></label>
+        </div>
+      </div>
+      <div class="choices" id="trayIcons">
+        <span id="tray-label">Icon</span>
+        <div class="modes" role="radiogroup" aria-labelledby="tray-label">
+          <label><input type="radio" name="trayIcon" value="portbar" checked><span><svg aria-hidden="true"><use href="#bolt"/></svg>PortBar</span></label>
+          <label><input type="radio" name="trayIcon" value="network"><span><svg aria-hidden="true"><use href="#network"/></svg>Network</span></label>
+          <label><input type="radio" name="trayIcon" value="computer"><span><svg aria-hidden="true"><use href="#screen"/></svg>Computer</span></label>
+          <label id="customOption"><input type="radio" name="trayIcon" value="custom"><span>Custom</span></label>
+        </div>
+        <label for="traySymbol" hidden>Text or emoji</label>
+        <input id="traySymbol" type="text" autocomplete="off" maxlength="8" placeholder="⚡" hidden>
+      </div>
+      <p role="alert" id="trayError"></p>
+    </section>
+    <section id="columnEditor" hidden>
+      <div class="line column-heading">
+        <span>Use the arrows to change the order.</span>
+        <button id="reset" class="push bordered">Restore defaults</button>
+      </div>
+      <div id="columnLists">
+        <section>
+          <h3>In table <span id="columnCount"></span></h3>
+          <div id="columns"></div>
+        </section>
+        <section>
+          <h3>Available</h3>
+          <div id="availableColumns"></div>
+        </section>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="question" aria-describedby="consequence">
+    <h2 id="question"></h2>
+    <p id="consequence"></p>
+    <div class="line">
+      <button class="push bordered" autofocus id="cancel">Cancel</button>
+      <button id="terminate">Stop process</button>
+    </div>
+  </dialog>
+</body>
+</html>

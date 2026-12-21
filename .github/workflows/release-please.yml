@@ -3,15 +3,10 @@ name: Release
 on:
   push:
     branches: [main]
-  # Recovery path. release-please creates the GitHub release before it finishes,
-  # so a transient API failure after that point leaves a published release whose
-  # build job never ran — and re-running cannot help, because release-please then
-  # sees the release already exists and reports nothing created. This lets the
-  # build and publish steps be pointed at an existing tag on their own.
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to build and publish, e.g. v3.3.0"
+        description: "Existing PortBar draft or release to rebuild, e.g. v4.0.0"
         required: true
         type: string
 
@@ -21,91 +16,90 @@ permissions:
 
 jobs:
   release-please:
-    name: Release PR / tag
-    # A manual run is for republishing a tag that already exists; it must not
-    # open or merge anything.
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    name: Release PR or draft
+    runs-on: ubuntu-24.04
     outputs:
-      releases_created: ${{ steps.release.outputs.releases_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      tag: ${{ steps.source.outputs.tag }}
+      revision: ${{ steps.source.outputs.revision }}
     steps:
       - uses: googleapis/release-please-action@v4
+        if: github.event_name == 'push'
         id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-
-  release-build:
-    name: Build DMG + publish
-    needs: release-please
-    # `!cancelled()` is required: on a manual run release-please is skipped, and a
-    # dependent job whose `needs` was skipped is skipped too unless the condition
-    # tolerates it. A push whose release-please failed still evaluates to false
-    # here, so a broken release never publishes by accident.
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.releases_created == 'true') }}
-    runs-on: macos-15
-    env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag_name }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # Build the tagged source, not whatever main has moved on to since.
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.sha }}
-
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app
-
-      - name: Resolve version
-        id: v
-        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Build Release
-        run: |
-          xcodebuild \
-            -project PortBar.xcodeproj \
-            -scheme PortBar \
-            -configuration Release \
-            -destination "platform=macOS" \
-            -derivedDataPath build \
-            build \
-            MARKETING_VERSION="${{ steps.v.outputs.version }}" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
-
-      - name: Package DMG
-        run: |
-          VERSION="${{ steps.v.outputs.version }}"
-          STAGE="$(mktemp -d)"
-          cp -R build/Build/Products/Release/PortBar.app "$STAGE/"
-          ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "PortBar" -srcfolder "$STAGE" -ov -format UDZO "PortBar-$VERSION.dmg"
-          echo "SHA=$(shasum -a 256 "PortBar-$VERSION.dmg" | awk '{print $1}')" >> "$GITHUB_ENV"
-
-      - name: Upload DMG to release
+      - name: Resolve the exact draft commit or an existing tag
+        if: github.event_name == 'workflow_dispatch' || steps.release.outputs.releases_created == 'true'
+        id: source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$TAG" "PortBar-${{ steps.v.outputs.version }}.dmg" --clobber
-
-      - name: Update Homebrew cask
-        env:
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+          TAG: ${{ inputs.tag || steps.release.outputs.tag_name }}
         run: |
-          VERSION="${{ steps.v.outputs.version }}"
-          git clone "https://x-access-token:${TAP_TOKEN}@github.com/mulhamna/homebrew-tap" tap
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish)
+          revision="refs/tags/$TAG"
+          if [[ $(jq -r .isDraft <<< "$release") == true ]]; then
+            revision=$(jq -r .targetCommitish <<< "$release")
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+  release-build:
+    needs: release-please
+    if: needs.release-please.outputs.revision != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/packages.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+      revision: ${{ needs.release-please.outputs.revision }}
+
+  publish:
+    needs: [release-please, release-build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release-please.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-release
+          path: packages
+      - name: Upload and verify every asset before publishing
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha256sum --check SHA256SUMS
+          mapfile -t files < <(awk '{print $2}' SHA256SUMS)
+          gh release upload "$TAG" "${files[@]}" --clobber
+          gh release upload "$TAG" SHA256SUMS --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name' > uploaded.txt
+          for asset in "${files[@]}" SHA256SUMS; do grep -Fxq "$asset" uploaded.txt; done
+          if [[ $(gh release view "$TAG" --json isDraft --jq .isDraft) == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi
+      - name: Check out Homebrew tap
+        uses: actions/checkout@v6
+        with:
+          repository: mulhamna/homebrew-tap
+          path: tap
+          token: ${{ secrets.TAP_TOKEN }}
+      - name: Update cask and formula
+        run: |
+          bash scripts/render-tap.sh
           cd tap
-          sed -i '' -E "s/version \"[^\"]+\"/version \"$VERSION\"/" Casks/portbar.rb
-          sed -i '' -E "s/sha256 \"[^\"]+\"/sha256 \"$SHA\"/" Casks/portbar.rb
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          # A recovery run may find the cask already correct; committing nothing
-          # is an error to git, but not to us.
-          if git diff --quiet; then
-            echo "Cask already at $VERSION — nothing to push."
-          else
-            git commit -am "chore: portbar $VERSION"
+          git add Casks/portbar.rb Formula/portbar-cli.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: portbar ${TAG#v}"
             git push
           fi

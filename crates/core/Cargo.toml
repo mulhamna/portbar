@@ -1,0 +1,19 @@
+[package]
+name = "portbar-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock",
+  "Win32_Security", "Win32_System_ProcessStatus", "Win32_System_Threading",
+  "Win32_System_SystemInformation",
+] }

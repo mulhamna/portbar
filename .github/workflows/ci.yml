@@ -6,26 +6,69 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    name: Build
-    runs-on: macos-15
-
+  quality:
+    name: Formatting, UI model and packaging scripts
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app
-
-      - name: Build
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Check frontend syntax and test the UI model with coverage
         run: |
-          xcodebuild \
-            -project PortBar.xcodeproj \
-            -scheme PortBar \
-            -configuration Debug \
-            -destination "platform=macOS" \
-            build \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
+          node --check ui/app.js
+          node --experimental-test-coverage --test-coverage-include='ui/model.js' --test tests/ui*.mjs
+      - name: Check shell scripts and Homebrew templates
+        run: |
+          shellcheck scripts/*.sh
+          ruby -c scripts/portbar.rb
+          ruby -c scripts/portbar-cli.rb
+
+  cli:
+    name: Scanner and standalone CLI (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Install Linux scanner tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lsof procps
+      - name: Lint scanner and CLI
+        run: cargo clippy --locked -p portbar-core -p portbar-cli --all-targets --all-features -- -D warnings
+      - name: Test scanner and CLI
+        run: cargo test --locked -p portbar-core -p portbar-cli
+      - name: Build CLI without desktop dependencies
+        run: cargo build --locked -p portbar-cli
+      - name: Check listener ownership and runtime integration
+        run: python3 scripts/smoke.py
+
+      - name: Test Windows installer selection
+        if: runner.os == 'Windows'
+        run: ./scripts/install.ps1 -Component both -Version 4.0.0 -DryRun
+      - name: Test Unix installer selection
+        if: runner.os != 'Windows'
+        run: bash scripts/install.sh both --version 4.0.0 --dry-run
+
+  packages:
+    uses: ./.github/workflows/packages.yml
