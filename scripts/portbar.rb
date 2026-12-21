@@ -19,9 +19,9 @@ cask "portbar" do
   end
 
   on_linux do
-    sha256 "DESKTOP_SHA256"
-    url "https://github.com/mulhamna/portbar/releases/download/v#{version}/portbar-#{version}-linux-x86_64.tar.gz"
-    depends_on arch: :x86_64
+    arch arm: "arm64", intel: "x86_64"
+    sha256 arm: "DESKTOP_ARM_SHA256", intel: "DESKTOP_SHA256"
+    url "https://github.com/mulhamna/portbar/releases/download/v#{version}/portbar-#{version}-linux-#{arch}.tar.gz"
     depends_on formula: "lsof"
     depends_on formula: "procps"
     binary "portbar"

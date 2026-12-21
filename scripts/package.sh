@@ -26,12 +26,16 @@ case "$(uname -s)" in
         tar -czf "$out/portbar-cli-$version-macos-universal.tar.gz" -C "$stage" portbar-cli
         ;;
     Linux)
-        [[ $(uname -m) == x86_64 ]] || { echo "Linux releases require x86_64" >&2; exit 1; }
+        case "$(uname -m)" in
+            x86_64) arch=x86_64; deb=amd64 ;;
+            aarch64|arm64) arch=arm64; deb=arm64 ;;
+            *) echo "Unsupported Linux architecture" >&2; exit 1 ;;
+        esac
         "${tauri[@]}" --bundles deb -- --locked
-        cp "$target/release/bundle/deb/"*"_${version}_amd64.deb" "$out/portbar_${version}_amd64.deb"
-        tar -czf "$out/portbar-$version-linux-x86_64.tar.gz" -C "$target/release" portbar
+        cp "$target/release/bundle/deb/"*"_${version}_${deb}.deb" "$out/portbar_${version}_${deb}.deb"
+        tar -czf "$out/portbar-$version-linux-$arch.tar.gz" -C "$target/release" portbar
         cargo build --locked -p portbar-cli --release
-        tar -czf "$out/portbar-cli-$version-linux-x86_64.tar.gz" -C "$target/release" portbar-cli
+        tar -czf "$out/portbar-cli-$version-linux-$arch.tar.gz" -C "$target/release" portbar-cli
         ;;
     *) echo "Unsupported build host" >&2; exit 1 ;;
 esac

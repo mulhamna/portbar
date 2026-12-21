@@ -11,9 +11,13 @@ class PortbarCli < Formula
   end
 
   on_linux do
-    url "https://github.com/mulhamna/portbar/releases/download/v#{version}/portbar-cli-#{version}-linux-x86_64.tar.gz"
-    sha256 "LINUX_SHA256"
-    depends_on arch: :x86_64
+    if Hardware::CPU.arm?
+      url "https://github.com/mulhamna/portbar/releases/download/v#{version}/portbar-cli-#{version}-linux-arm64.tar.gz"
+      sha256 "LINUX_ARM_SHA256"
+    else
+      url "https://github.com/mulhamna/portbar/releases/download/v#{version}/portbar-cli-#{version}-linux-x86_64.tar.gz"
+      sha256 "LINUX_SHA256"
+    end
     depends_on "lsof"
     depends_on "procps"
   end
