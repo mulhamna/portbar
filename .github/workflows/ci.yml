@@ -26,6 +26,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          bash tests/release-version.sh
           base=$(git show "$BASE:.release-please-manifest.json" | jq -er '.["."]')
           python3 scripts/check-version.py "$base"
       - uses: dtolnay/rust-toolchain@stable
@@ -42,7 +43,7 @@ jobs:
           node --experimental-test-coverage --test-coverage-include='ui/model.js' --test tests/ui*.mjs
       - name: Check shell scripts and Homebrew templates
         run: |
-          shellcheck scripts/*.sh
+          shellcheck scripts/*.sh tests/*.sh
           ruby -c scripts/portbar.rb
           ruby -c scripts/portbar-cli.rb
 
