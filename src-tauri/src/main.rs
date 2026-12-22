@@ -25,6 +25,11 @@ async fn scan(include_all: bool) -> Result<Vec<PortEntry>, String> {
 }
 
 #[tauri::command]
+async fn stop_container(runtime: String, id: String, port: u16) -> Result<(), String> {
+    blocking(move || portbar_core::stop_container(&runtime, &id, port)).await
+}
+
+#[tauri::command]
 async fn terminate(pid: u32, port: u16) -> Result<(), String> {
     blocking(move || portbar_core::terminate(pid, port)).await
 }
@@ -246,6 +251,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             scan,
             terminate,
+            stop_container,
             copy_port,
             open_port,
             notify_ports,
