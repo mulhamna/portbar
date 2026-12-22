@@ -441,6 +441,29 @@ function updateColumns(columns, focus, direction) {
   const headers = columns.map(key => {
     const th = element('th', key, titles[key])
     th.scope = 'col'
+    th.dataset.column = key
+    th.tabIndex = 0
+    th.title = titles[key] + ' · Drag to move, or use Alt + Left / Right'
+    const moveTo = target => {
+      if (!target || target === th) return
+      const order = columns.filter(column => column !== key)
+      order.splice(columns.indexOf(target.dataset.column), 0, key)
+      updateColumns(order)
+      $('thead th[data-column="' + key + '"]').focus()
+    }
+    th.onpointerdown = event => {
+      if (event.button === 0 && event.isPrimary) th.setPointerCapture(event.pointerId)
+    }
+    th.onpointerup = event => {
+      if (!th.hasPointerCapture(event.pointerId)) return
+      moveTo(document.elementFromPoint(event.clientX, event.clientY)?.closest('thead th'))
+    }
+    th.onkeydown = event => {
+      if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      event.preventDefault()
+      const visible = [...th.parentElement.cells].filter(cell => cell.offsetWidth)
+      moveTo(visible[visible.indexOf(th) + (event.key === 'ArrowLeft' ? -1 : 1)])
+    }
     if (key === 'health') {
       th.setAttribute('aria-label', titles[key])
       th.replaceChildren(icon('pulse'))
