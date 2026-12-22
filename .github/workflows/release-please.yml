@@ -14,6 +14,10 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: portbar-release
+  cancel-in-progress: false
+
 jobs:
   release-please:
     name: Release PR or draft
@@ -22,12 +26,59 @@ jobs:
       tag: ${{ steps.source.outputs.tag }}
       revision: ${{ steps.source.outputs.revision }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: actions/checkout@v6
         if: github.event_name == 'push'
+        with:
+          # Release Please reads live main, including pushes queued during a build.
+          ref: main
+          persist-credentials: false
+      - name: Compare main with the latest published release
+        if: github.event_name == 'push'
+        id: versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$tag" == v* ]]
+          current=$(python3 scripts/check-version.py "${tag#v}")
+          echo "published=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+      - name: Create the draft without scanning for another release PR
+        uses: googleapis/release-please-action@v4
+        if: github.event_name == 'push' && steps.versions.outputs.current != steps.versions.outputs.published
         id: release
         with:
+          skip-github-pull-request: true
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: Report an unpublished version left by a previous run
+        if: steps.release.outcome == 'success' && steps.release.outputs.releases_created != 'true'
+        env:
+          VERSION: ${{ steps.versions.outputs.current }}
+        run: |
+          echo "::error::Check the release PR for v$VERSION. If a draft exists, rebuild it with workflow_dispatch."
+          exit 1
+      - name: Maintain a release PR only after the current release is public
+        uses: googleapis/release-please-action@v4
+        if: github.event_name == 'push' && steps.versions.outputs.current == steps.versions.outputs.published
+        id: proposal
+        with:
+          skip-github-release: true
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      # Bot PRs can have no pull_request CI run. Validate their files here too.
+      - uses: actions/checkout@v6
+        if: steps.proposal.outputs.prs_created == 'true'
+        with:
+          ref: refs/pull/${{ fromJSON(steps.proposal.outputs.pr).number }}/head
+          path: proposal
+          persist-credentials: false
+      - name: Validate the proposed release against main
+        if: steps.proposal.outputs.prs_created == 'true'
+        working-directory: proposal
+        env:
+          BASE: ${{ steps.versions.outputs.current }}
+        run: python3 -I ../scripts/check-version.py "$BASE"
       - name: Resolve the exact draft commit or an existing tag
         if: github.event_name == 'workflow_dispatch' || steps.release.outputs.releases_created == 'true'
         id: source

@@ -19,6 +19,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reject release downgrades and mismatched versions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          bash tests/release-version.sh
+          base=$(git show "$BASE:.release-please-manifest.json" | jq -er '.["."]')
+          python3 scripts/check-version.py "$base"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -33,7 +43,7 @@ jobs:
           node --experimental-test-coverage --test-coverage-include='ui/model.js' --test tests/ui*.mjs
       - name: Check shell scripts and Homebrew templates
         run: |
-          shellcheck scripts/*.sh
+          shellcheck scripts/*.sh tests/*.sh
           ruby -c scripts/portbar.rb
           ruby -c scripts/portbar-cli.rb
 
