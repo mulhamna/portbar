@@ -19,6 +19,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reject release downgrades and mismatched versions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base=$(git show "$BASE:.release-please-manifest.json" | jq -er '.["."]')
+          python3 scripts/check-version.py "$base"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
