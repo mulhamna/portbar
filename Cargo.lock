@@ -2673,7 +2673,7 @@ dependencies = [
 
 [[package]]
 name = "portbar"
-version = "4.0.0"
+version = "3.0.0"
 dependencies = [
  "plist",
  "portbar-core",
@@ -2690,7 +2690,7 @@ dependencies = [
 
 [[package]]
 name = "portbar-cli"
-version = "4.0.0"
+version = "3.0.0"
 dependencies = [
  "portbar-core",
  "serde_json",
@@ -2698,7 +2698,7 @@ dependencies = [
 
 [[package]]
 name = "portbar-core"
-version = "4.0.0"
+version = "3.0.0"
 dependencies = [
  "libc",
  "serde",
