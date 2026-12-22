@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.0.0](https://github.com/mulhamna/portbar/compare/v3.4.0...v4.0.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* PortBar replaces the Swift and Xcode build with Rust and Tauri. The installer requires SHA256SUMS and installs Linux binaries in the user bin directory instead of fetching a DEB.
+
+### Features
+
+* **cli:** add standalone port listing, watch and guarded stop ([e58867d](https://github.com/mulhamna/portbar/commit/e58867d33189029cfe3c7fdf4b6f9e0797de083f))
+* **core:** scan local TCP listeners and container mappings in Rust ([3434f68](https://github.com/mulhamna/portbar/commit/3434f68e89aae15ee1d7b2d5dbc8ca8cb7ab827d))
+* **core:** scan Windows TCP listeners and guard process ownership ([5dc7957](https://github.com/mulhamna/portbar/commit/5dc7957e8a509b2120784d8d2119d8b0416f3061))
+* **desktop:** add the Tauri tray app and configurable port table ([c9fdbe9](https://github.com/mulhamna/portbar/commit/c9fdbe9557de44278233b69bb1adae6f14a4df28))
+* **desktop:** support the Windows tray and window lifecycle ([ae76aed](https://github.com/mulhamna/portbar/commit/ae76aed86877ec98baa03215f0220460a927f59a))
+* install verified desktop and CLI packages on three platforms ([0d4e9a3](https://github.com/mulhamna/portbar/commit/0d4e9a37d73e8da248d693bccb1be82a1a456e7e))
+
 ## [3.4.0](https://github.com/mulhamna/portbar/compare/v3.3.0...v3.4.0) (2026-08-21)
 
 
