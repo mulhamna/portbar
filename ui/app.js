@@ -50,15 +50,22 @@ function button(symbol, title, click) {
 }
 
 function confirmStop(row) {
+  const c = row.container
+  $('#terminate').textContent = c ? 'Stop container' : 'Stop process'
   const others = rows.filter(r => r.pid === row.pid && r.port !== row.port).map(r => ':' + r.port)
-  $('#question').textContent = `Stop ${row.process} on :${row.port}?`
+  $('#question').textContent = `Stop ${row.container?.name || row.process} on :${row.port}?`
   $('#consequence').textContent = `This ends process ${row.pid}.` +
     (others.length ? ' It also listens on ' + others.join(', ') + '.' : '') +
     (row.project ? ` Other services in ${row.project} may be affected.` : '')
+  if (c) {
+    $('#question').textContent = 'Stop ' + c.name + ' in ' + c.runtime + '?'
+    $('#consequence').textContent = 'This stops the entire container and all its published ports. The runtime removes containers configured for automatic removal.'
+  }
   $('#terminate').onclick = async () => {
     $('#confirm').close()
     message(`Stopping ${row.process}…`)
-    await command('terminate', { pid: row.pid, port: row.port }, `Stopped ${row.process}`)
+    if (c) await command('stop_container', {runtime: c.runtime, id: c.id, port: row.port}, 'Stopped ' + c.name)
+    else await command('terminate', { pid: row.pid, port: row.port }, `Stopped ${row.process}`)
     refresh()
   }
   $('#confirm').showModal()
@@ -130,10 +137,10 @@ function cell(key, row) {
       const actions = element('div', 'actions')
       if (row.web) actions.append(button('open', `Open :${port} in browser`, () => command('open_port', { port, target: c?.port })))
       actions.append(button('copy', `Copy :${port}`, () => command('copy_port', { port }, `Copied :${port}`)))
-      if (row.can_stop && pid && !c) {
-        actions.append(button('stop', `Stop ${row.process} on :${port}`, () => confirmStop(row)))
+      if (c?.id || (row.can_stop && pid && !c)) {
+        actions.append(button('stop', `Stop ${row.container?.name || row.process} on :${port}`, () => confirmStop(row)))
       } else {
-        actions.append(button('stop', c ? 'Manage this container in ' + c.runtime : 'Cannot stop this process'))
+        actions.append(button('stop', 'Protected listener. Manage this port through its owning service or runtime.'))
       }
       td.append(actions)
     }
@@ -156,7 +163,7 @@ function render() {
       tr.classList.toggle('first', group.length > 1 && row === group[0])
       tr.classList.toggle('last', group.length > 1 && row === group.at(-1))
       // Leave action buttons and keyboard focus intact on watch ticks.
-      const snapshot = JSON.stringify([row.process, row.can_stop, row.web, row.container?.port, row.project, settings.columns])
+      const snapshot = JSON.stringify([row.process, row.can_stop, row.web, row.container?.port, row.container?.id, row.project, settings.columns])
       if (tr.snapshot !== snapshot) {
         tr.replaceChildren(...settings.columns.map(key => cell(key, row)))
         tr.snapshot = snapshot
@@ -441,9 +448,42 @@ function updateColumns(columns, focus, direction) {
   const headers = columns.map(key => {
     const th = element('th', key, titles[key])
     th.scope = 'col'
+    th.dataset.column = key
+    th.tabIndex = settings.editColumns ? 0 : -1
+    th.title = settings.editColumns ? titles[key] + ' · Drag to move, or use Alt + Left / Right' : titles[key]
+    const moveTo = target => {
+      if (!target || target === th) return
+      const order = columns.filter(column => column !== key)
+      order.splice(columns.indexOf(target.dataset.column), 0, key)
+      updateColumns(order)
+      $('thead th[data-column="' + key + '"]').focus()
+    }
+    th.onpointerdown = event => {
+      if (settings.editColumns && event.target.closest('button') == null && event.button === 0 && event.isPrimary) th.setPointerCapture(event.pointerId)
+    }
+    th.onpointerup = event => {
+      if (!th.hasPointerCapture(event.pointerId)) return
+      moveTo(document.elementFromPoint(event.clientX, event.clientY)?.closest('thead th'))
+    }
+    th.onkeydown = event => {
+      if (!settings.editColumns || !event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      event.preventDefault()
+      const visible = [...th.parentElement.cells].filter(cell => cell.offsetWidth)
+      moveTo(visible[visible.indexOf(th) + (event.key === 'ArrowLeft' ? -1 : 1)])
+    }
     if (key === 'health') {
       th.setAttribute('aria-label', titles[key])
       th.replaceChildren(icon('pulse'))
+    }
+    if (settings.editColumns) {
+      th.prepend(element('span', 'grip', '⠿ '))
+      if (!locked.includes(key)) {
+        const hide = element('button', 'hide-column', '×')
+        hide.title = 'Hide ' + titles[key]
+        hide.setAttribute('aria-label', hide.title)
+        hide.onclick = () => updateColumns(columns.filter(column => column !== key))
+        th.append(hide)
+      }
     }
     return th
   })
@@ -486,6 +526,7 @@ function updateColumns(columns, focus, direction) {
 }
 
 async function checkUpdate(manual) {
+  if ($('#update').disabled) return
   $('#update').disabled = true
   $('#updateStatus').textContent = manual ? 'Checking for updates…' : ''
   try {
@@ -493,11 +534,23 @@ async function checkUpdate(manual) {
     if (version) {
       $('#settings').classList.add('available')
       $('#update').textContent = 'View release ' + version
-      $('#update').onclick = () => invoke('open_release').catch(error => {
-        $('#updateStatus').textContent = 'Cannot open release. ' + error
-      })
-      $('#updateStatus').textContent = ''
-      $('#upgrade').hidden = !await invoke('brew_available')
+      const managed = await invoke('brew_available')
+      $('#upgrade').hidden = !managed
+      $('#update').onclick = async () => {
+        try {
+          await invoke('open_release')
+          if (!managed) {
+            $('#restart').hidden = false
+            $('#updateStatus').textContent = 'Install the release, then restart PortBar if it is still open.'
+          }
+        } catch (error) {
+          $('#updateStatus').textContent = 'Cannot open release. ' + error
+        }
+      }
+      if (localStorage.getItem('portbar.notifiedRelease') !== version) {
+        await invoke('notify_update', { version })
+        localStorage.setItem('portbar.notifiedRelease', version)
+      }
     } else if (manual) $('#updateStatus').textContent = 'PortBar is up to date.'
   } catch (error) {
     if (manual) $('#updateStatus').textContent = 'Update check failed. ' + error
@@ -561,6 +614,19 @@ async function start() {
       save()
     }
   }
+  settings.editColumns = saved?.editColumns === true
+  const edit = $('#editColumns')
+  function syncEdit() {
+    $('table').classList.toggle('editing', settings.editColumns)
+    edit.setAttribute('aria-pressed', String(settings.editColumns))
+    edit.textContent = settings.editColumns ? 'Done' : 'Edit columns'
+  }
+  edit.onclick = () => {
+    settings.editColumns = !settings.editColumns
+    syncEdit()
+    updateColumns(settings.columns)
+  }
+  syncEdit()
   initHeader(saved)
   initTheme(saved?.theme)
   updateColumns(layout(saved?.columns, saved?.layoutVersion == null))
@@ -583,6 +649,7 @@ async function start() {
   $('#cancel').onclick = () => $('#confirm').close()
   $('#quit').onclick = () => command('quit')
   $('#update').onclick = () => checkUpdate(true)
+  $('#restart').onclick = () => command('restart')
   $('#upgrade').onclick = upgrade
   document.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'f' && !$('dialog[open]')) {
@@ -592,6 +659,7 @@ async function start() {
     }
   })
   checkUpdate(false)
+  setInterval(() => checkUpdate(false), 6 * 60 * 60 * 1000)
   $('#version').textContent = 'PortBar ' + await invoke('version')
 }
 

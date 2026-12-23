@@ -261,6 +261,7 @@ mod tests {
                 process: "Docker".into(),
                 port: 3000,
                 container: Some(crate::Container {
+                    id: String::new(),
                     name: "example".into(),
                     runtime: "Docker".into(),
                     image: image.into(),

@@ -130,7 +130,12 @@ main.wide:active table { cursor: grabbing }
 #scrollControls:not([hidden]) + #quit { margin-left: 2px }
 table { width: max-content; min-width: 100%; border-spacing: 0; white-space: nowrap }
 th, td { padding: 0 10px; text-align: left; border-bottom: 1px solid var(--line) }
+.editing th:active { cursor: grabbing }
+.editing th { cursor: grab; touch-action: pan-y }
+.grip { color: var(--muted) }
+th .hide-column { display: inline-flex; padding: 2px 4px; min-width: 0 }
 th {
+  user-select: none;
   background: var(--panel);
   color: var(--muted);
   font-size: 11.5px;

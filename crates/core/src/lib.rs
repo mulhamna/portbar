@@ -1,4 +1,5 @@
 mod containers;
+pub use containers::stop_container;
 mod detect;
 #[cfg(windows)]
 mod windows;
@@ -22,6 +23,7 @@ use std::{
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Container {
+    pub id: String,
     pub runtime: String,
     pub name: String,
     pub image: String,
@@ -49,7 +51,11 @@ pub struct PortEntry {
 }
 
 // Drain stdout while the command runs. A stopped VM must not stall watch mode.
-fn run(mut cmd: Command) -> Result<String, String> {
+fn run(cmd: Command) -> Result<String, String> {
+    run_with_timeout(cmd, Duration::from_secs(2))
+}
+
+fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Result<String, String> {
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(
         &mut cmd,
@@ -83,7 +89,7 @@ fn run(mut cmd: Command) -> Result<String, String> {
                 return Ok(String::from_utf8_lossy(&buf).into_owned());
             }
         }
-        if start.elapsed() >= Duration::from_secs(2) {
+        if start.elapsed() >= timeout {
             let _ = child.kill();
             let _ = child.wait();
             return Err(format!("{tool} timed out"));

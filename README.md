@@ -85,7 +85,7 @@ Download the appropriate file and SHA256SUMS from [Releases](https://github.com/
 | Filtered / All / Containers | Hide common background processes, include all visible listeners, or show published TCP mappings |
 | Search (⌘F or Ctrl+F) | Match ports, PIDs, processes, paths, frameworks, runtime names and images |
 | Watching | Refresh every three seconds. Pause to inspect a snapshot. |
-| Actions | Open a likely web service on localhost, copy the host port, or confirm stopping an eligible process |
+| Actions | Open a likely web service on localhost, copy the host port, or confirm stopping an eligible process or a mapped container |
 | Settings | Choose System, Light or Dark, customize the header and tray, and configure startup behavior and notifications |
 | Menu bar / Tray | Show an icon alone, an icon with a count, a boxed count, or a bolt and count in one badge. On macOS, choose Custom for a short label or emoji in either icon mode. |
 | Table columns | Select columns from Available and use the arrows to reorder them. Port and Actions stay enabled. |
@@ -123,7 +123,9 @@ portbar-cli kill 3000
 
 JSON mode writes one array per scan. Each container row includes the host `port` and a `container` object with `runtime`, `name`, `image` and internal `port`. JSON can include local project paths. Review it before sharing.
 
-Both interfaces recheck listener ownership before stopping a process. On Unix, PortBar sends SIGTERM and waits three seconds before escalating to SIGKILL if the same process still owns the port. On Windows, PortBar uses a process handle and stops the process immediately after confirmation. Save work before stopping a process. The CLI requires a terminal confirmation and refuses ambiguous ports. PortBar targets a single owned PID and excludes known runtime helpers. Manage container lifecycles through Docker or Podman.
+Choose **Edit columns** in the footer to drag a column by its header or hide an optional column with **×**. Choose **Done** to lock the layout. Restore hidden columns in Settings.
+
+Both interfaces recheck listener ownership before stopping a process. On Unix, PortBar sends SIGTERM and waits three seconds before escalating to SIGKILL if the same process still owns the port. On Windows, PortBar uses a process handle and stops the process immediately after confirmation. Save work before stopping a process. The CLI requires a terminal confirmation and refuses ambiguous ports. PortBar targets a single owned PID and excludes known runtime helpers. In the desktop app, Stop on a container row targets its full container ID through Docker or Podman. This stops all ports on that container and can remove it if automatic removal is enabled.
 
 ## Reading the results
 
@@ -134,7 +136,7 @@ Both interfaces recheck listener ownership before stopping a process. On Unix, P
 - **Container** rows show host → container port, runtime, container name and image. PortBar leaves PID and usage blank to avoid attributing a shared VM's resources to one service.
 - On macOS and Linux, PortBar reads `lsof` and `ps` with your permissions. Windows uses the native IPv4 and IPv6 listener tables. It shows lifetime average CPU use where available and leaves the project directory blank. Missing process metadata and system restrictions can limit results. Framework detection uses executable names, package.json dependencies and image names.
 - Docker detection uses the active local Unix socket or a local Docker Desktop named pipe on Windows. Podman detection uses the default loopback machine connection on macOS and Windows and local mode on Linux. For listeners inside WSL, run the Linux CLI in that distribution. Unavailable runtimes, remote connections and unpublished container ports may leave no mapping. PortBar never starts a VM.
-- The desktop checks GitHub Releases for updates on startup. Scanning runs locally. The CLI works without the desktop or an update check.
+- The desktop checks GitHub Releases for updates on startup and every six hours. It requests one system notification per new version. Homebrew cask users on macOS can select **Upgrade & restart**. For a manual installation, select **View release**, install the package, then select **Restart PortBar** if the app is still running. Scanning runs locally. The CLI works without the desktop or an update check.
 
 ## Build from source
 

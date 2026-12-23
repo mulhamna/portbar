@@ -3,7 +3,7 @@ use super::{detect, exposed, run, Container, PortEntry};
 use std::path::PathBuf;
 use std::{collections::BTreeMap, env, process::Command};
 
-const FORMAT: &str = "{{.Names}}\t{{.Image}}\t{{.Ports}}";
+const FORMAT: &str = "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Ports}}";
 
 #[cfg(windows)]
 fn cli(tool: &str) -> Command {
@@ -35,6 +35,10 @@ fn cli(tool: &str) -> Command {
 }
 
 pub fn docker() -> Result<String, String> {
+    list(docker_client()?)
+}
+
+fn docker_client() -> Result<Option<Command>, String> {
     // Inspect local context metadata before allowing the client to contact a daemon.
     let endpoint = match (env::var("DOCKER_CONTEXT"), env::var("DOCKER_HOST")) {
         (Err(_), Ok(host)) if !host.is_empty() => host,
@@ -51,7 +55,7 @@ pub fn docker() -> Result<String, String> {
     };
     #[cfg(windows)]
     if !local_pipe(&endpoint) {
-        return Ok(String::new());
+        return Ok(None);
     }
     #[cfg(unix)]
     let socket = endpoint.strip_prefix("unix://").map(PathBuf::from);
@@ -59,13 +63,13 @@ pub fn docker() -> Result<String, String> {
     if !socket.is_some_and(|path| {
         path.is_absolute() && !path.canonicalize().unwrap_or(path).ends_with("podman.sock")
     }) {
-        return Ok(String::new());
+        return Ok(None);
     }
     let mut cmd = cli("docker");
     cmd.env_remove("DOCKER_CONTEXT")
         .env_remove("DOCKER_HOST")
-        .args(["--host", &endpoint, "ps", "--format", FORMAT]);
-    run(cmd)
+        .args(["--host", &endpoint]);
+    Ok(Some(cmd))
 }
 
 #[cfg(any(windows, test))]
@@ -102,8 +106,12 @@ fn machine(connections: &str) -> Option<&str> {
 }
 
 pub fn podman() -> Result<String, String> {
+    list(podman_client()?)
+}
+
+fn podman_client() -> Result<Option<Command>, String> {
     if env::var_os("CONTAINER_HOST").is_some() || env::var_os("CONTAINER_CONNECTION").is_some() {
-        return Ok(String::new());
+        return Ok(None);
     }
     let mut cmd = cli("podman");
     #[cfg(any(windows, target_os = "macos"))]
@@ -118,14 +126,62 @@ pub fn podman() -> Result<String, String> {
         ]);
         let connections = run(list)?;
         let Some(name) = machine(&connections) else {
-            return Ok(String::new());
+            return Ok(None);
         };
         cmd.args(["--connection", name]);
     }
     #[cfg(target_os = "linux")]
     cmd.arg("--remote=false");
-    cmd.args(["ps", "--format", FORMAT]);
+    Ok(Some(cmd))
+}
+
+fn list(client: Option<Command>) -> Result<String, String> {
+    let Some(mut cmd) = client else {
+        return Ok(String::new());
+    };
+    cmd.args(["ps", "--no-trunc", "--format", FORMAT]);
     run(cmd)
+}
+
+pub fn stop_container(runtime: &str, id: &str, port: u16) -> Result<(), String> {
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid container ID".into());
+    }
+    let client = match runtime {
+        "Docker" => docker_client,
+        "Podman" => podman_client,
+        _ => return Err("Unknown container runtime".into()),
+    };
+    let check = client()?.ok_or("Local container runtime unavailable")?;
+    let mut stop = cli(check.get_program().to_str().ok_or("Invalid runtime")?);
+    stop.args(check.get_args());
+    for (key, value) in check.get_envs() {
+        if let Some(value) = value {
+            stop.env(key, value);
+        } else {
+            stop.env_remove(key);
+        }
+    }
+    stop_verified(stop, runtime, id, port, &list(Some(check))?)
+}
+
+fn stop_verified(
+    mut stop: Command,
+    runtime: &str,
+    id: &str,
+    port: u16,
+    snapshot: &str,
+) -> Result<(), String> {
+    let mut rows = Vec::new();
+    merge(&mut rows, runtime, snapshot);
+    if !rows
+        .iter()
+        .any(|r| r.port == port && r.container.as_ref().is_some_and(|c| c.id == id))
+    {
+        return Err("Container or published port changed. Refresh and try again.".into());
+    }
+    stop.args(["stop", id]);
+    super::run_with_timeout(stop, std::time::Duration::from_secs(60)).map(|_| ())
 }
 
 pub fn helper(process: &str) -> bool {
@@ -167,8 +223,9 @@ pub fn merge(rows: &mut Vec<PortEntry>, runtime: &str, raw: &str) {
     // Published ports can exist without a host listener (e.g. Linux DNAT).
     let mut published = BTreeMap::new();
     for line in raw.lines() {
-        let mut fields = line.splitn(3, '\t');
-        let (Some(name), Some(image), Some(ports)) = (fields.next(), fields.next(), fields.next())
+        let mut fields = line.splitn(4, '\t');
+        let (Some(id), Some(name), Some(image), Some(ports)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
         else {
             continue;
         };
@@ -191,7 +248,9 @@ pub fn merge(rows: &mut Vec<PortEntry>, runtime: &str, raw: &str) {
                 continue;
             }
             for (port, target) in public.zip(internal) {
-                let address = published.entry((name, image, port, target)).or_insert(addr);
+                let address = published
+                    .entry((id, name, image, port, target))
+                    .or_insert(addr);
                 if exposed(addr) {
                     *address = addr;
                 }
@@ -201,11 +260,11 @@ pub fn merge(rows: &mut Vec<PortEntry>, runtime: &str, raw: &str) {
     if published.is_empty() {
         return;
     }
-    let ports: std::collections::BTreeSet<_> = published.keys().map(|k| k.2).collect();
+    let ports: std::collections::BTreeSet<_> = published.keys().map(|k| k.3).collect();
     rows.retain(|row| {
         row.container.is_some() || !ports.contains(&row.port) || !helper(&row.process)
     });
-    for ((name, image, port, target), address) in published {
+    for ((id, name, image, port, target), address) in published {
         let mut row = PortEntry {
             port,
             process: runtime.into(),
@@ -213,6 +272,7 @@ pub fn merge(rows: &mut Vec<PortEntry>, runtime: &str, raw: &str) {
             exposed: exposed(address),
             health: "healthy".into(),
             container: Some(Container {
+                id: id.into(),
                 runtime: runtime.into(),
                 name: name.into(),
                 image: image.into(),
@@ -228,6 +288,22 @@ pub fn merge(rows: &mut Vec<PortEntry>, runtime: &str, raw: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn stop_targets_only_the_selected_running_mapping() {
+        let id = "a".repeat(64);
+        let snapshot = format!("{id}\tweb\tnginx\t127.0.0.1:8080->80/tcp");
+        let client = || {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", r#"test "$1" = stop && test "$2" = "$0""#, &id]);
+            cmd
+        };
+        assert!(stop_verified(client(), "Docker", &id, 8080, &snapshot).is_ok());
+        assert!(stop_verified(client(), "Docker", &id, 8081, &snapshot).is_err());
+        assert!(stop_verified(client(), "Podman", &"b".repeat(64), 8080, &snapshot).is_err());
+        assert!(stop_container("Docker", "--all", 8080).is_err());
+    }
+
     #[test]
     fn docker_desktop_uses_local_pipes_only() {
         assert!(local_pipe("npipe:////./pipe/dockerDesktopLinuxEngine"));
@@ -255,12 +331,12 @@ mod tests {
         merge(
             &mut rows,
             "Docker",
-            "db\tpostgres:17\t0.0.0.0:15432->5432/tcp, [::]:15432->5432/tcp, 6379/tcp, :::53->53/udp",
+            "fixture\tdb\tpostgres:17\t0.0.0.0:15432->5432/tcp, [::]:15432->5432/tcp, 6379/tcp, :::53->53/udp",
         );
         merge(
             &mut rows,
             "Podman",
-            "web\tnginx\t127.0.0.1:8080-8081->80-81/tcp",
+            "fixture\tweb\tnginx\t127.0.0.1:8080-8081->80-81/tcp",
         );
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].framework, "PostgreSQL");
@@ -279,7 +355,7 @@ mod tests {
         merge(
             &mut rows,
             "Docker",
-            "web\tnginx:alpine\t127.0.0.1:3000->80/tcp",
+            "fixture\tweb\tnginx:alpine\t127.0.0.1:3000->80/tcp",
         );
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].process, "node");

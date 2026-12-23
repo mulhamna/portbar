@@ -204,6 +204,7 @@ mod tests {
         let row = PortEntry {
             port: 8080,
             container: Some(portbar_core::Container {
+                id: String::new(),
                 runtime: "Podman".into(),
                 name: "web".into(),
                 image: "nginx:alpine\x1b".into(),

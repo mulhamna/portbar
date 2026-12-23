@@ -34,14 +34,14 @@ with tempfile.TemporaryDirectory() as tmp:
         "docker": r"""
 case "$1 $2" in
   "context inspect") echo unix:///example/docker.sock ;;
-  "--host unix:///example/docker.sock") printf 'edge\tnginx:alpine\t0.0.0.0:18080->80/tcp\n' ;;
+  "--host unix:///example/docker.sock") printf 'fixture\tedge\tnginx:alpine\t0.0.0.0:18080->80/tcp\n' ;;
   *) exit 1 ;;
 esac
 """,
         "podman": r"""
 case "$1 $2" in
   "system connection") printf 'vm\tssh://user@127.0.0.1:1234/run/podman.sock\ttrue\n' ;;
-  "--connection vm"|"--remote=false ps") printf 'cache\tredis:7\t127.0.0.1:16379->6379/tcp\n' ;;
+  "--connection vm"|"--remote=false ps") printf 'fixture\tcache\tredis:7\t127.0.0.1:16379->6379/tcp\n' ;;
   *) exit 1 ;;
 esac
 """,
