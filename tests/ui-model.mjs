@@ -62,3 +62,14 @@ test('format uptime and resource usage without assigning a shared runtime’s me
   assert.equal(memory(1536 * 1024), '1.5 GB')
   assert.equal(memory(null), '—')
 })
+
+test('combine search terms and match exact host or container ports', () => {
+  const cache = { port: 16379, container: { runtime: 'Podman', name: 'cache', port: 6379 } }
+  const host = { port: 63790, process: 'cache' }
+  const find = query => [...groups([host, cache], query, false)].flat()
+  for (const query of ['PODMAN :6379', ':16379 cache', 'cache podman']) {
+    assert.deepEqual(find(query), [cache])
+  }
+  assert.deepEqual(find(':637'), [])
+  assert.deepEqual(find('host :63790'), [host])
+})
