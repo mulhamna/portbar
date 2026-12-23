@@ -407,7 +407,8 @@ function initScrolling() {
   $('#right').onclick = () => list.scrollBy(list.clientWidth * 0.7, 0)
   list.onpointerdown = event => {
     if (event.pointerType !== 'mouse' || event.button !== 0 || !list.classList.contains('wide') ||
-        !event.target.closest('table') || event.target.closest('button')) return
+        !event.target.closest('table') || event.target.closest('button') ||
+        (settings.editColumns && event.target.closest('th'))) return
     const origin = list.scrollLeft + event.clientX
     list.setPointerCapture(event.pointerId)
     list.onpointermove = move => { list.scrollLeft = origin - move.clientX }
