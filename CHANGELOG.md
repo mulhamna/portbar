@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.1.0](https://github.com/mulhamna/portbar/compare/v4.0.0...v4.1.0) (2026-12-23)
+
+
+### Features
+
+* combine table search terms and match exact published ports ([da83777](https://github.com/mulhamna/portbar/commit/da837770662cbd01c68752ec05be3039ed56ce37))
+* improve port search and verify universal macOS packages ([5e43321](https://github.com/mulhamna/portbar/commit/5e43321db6723df48ba73bbd7cf7118c966b855e))
+* notify users of releases and offer restart after manual updates ([354d29c](https://github.com/mulhamna/portbar/commit/354d29cd0aede6e1a81092e77ea66ffd5f0a210c))
+* stop containers and edit columns directly in the table ([e4a3d72](https://github.com/mulhamna/portbar/commit/e4a3d723fd64fc73317604c540b8b01a636a94cb))
+* stop selected containers and lock table column editing ([8f190b1](https://github.com/mulhamna/portbar/commit/8f190b193f7a573ad5a2da748e38d66a43d797ee))
+* **ui:** reorder columns from table headers ([71416c1](https://github.com/mulhamna/portbar/commit/71416c109b080ab68f12ed0cf528f69408c88cd8))
+
+
+### Bug Fixes
+
+* **containers:** protect Lima's shared SSH connection ([1cce3d2](https://github.com/mulhamna/portbar/commit/1cce3d298e8aabcae69a547ac18d9b739d9850fa))
+* **ui:** name the container while it is stopping ([9b848f4](https://github.com/mulhamna/portbar/commit/9b848f4bbd2947b224bfc7f881effea1bda6832e))
+* **ui:** reorder columns when the table scrolls sideways ([cb87688](https://github.com/mulhamna/portbar/commit/cb8768897bf239ca26fba84ea4e58dc96b597ade))
+* **ui:** reorder columns when the table scrolls sideways ([3154885](https://github.com/mulhamna/portbar/commit/3154885913e45f1a3855d944bd05517393b8ce1f))
+
 ## [4.0.0](https://github.com/mulhamna/portbar/compare/v3.4.0...v4.0.0) (2026-12-21)
 
 
