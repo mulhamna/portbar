@@ -63,7 +63,7 @@ function confirmStop(row) {
   }
   $('#terminate').onclick = async () => {
     $('#confirm').close()
-    message(`Stopping ${row.process}…`)
+    message(`Stopping ${c?.name || row.process}…`)
     if (c) await command('stop_container', {runtime: c.runtime, id: c.id, port: row.port}, 'Stopped ' + c.name)
     else await command('terminate', { pid: row.pid, port: row.port }, `Stopped ${row.process}`)
     refresh()
@@ -407,7 +407,8 @@ function initScrolling() {
   $('#right').onclick = () => list.scrollBy(list.clientWidth * 0.7, 0)
   list.onpointerdown = event => {
     if (event.pointerType !== 'mouse' || event.button !== 0 || !list.classList.contains('wide') ||
-        !event.target.closest('table') || event.target.closest('button')) return
+        !event.target.closest('table') || event.target.closest('button') ||
+        (settings.editColumns && event.target.closest('th'))) return
     const origin = list.scrollLeft + event.clientX
     list.setPointerCapture(event.pointerId)
     list.onpointermove = move => { list.scrollLeft = origin - move.clientX }
