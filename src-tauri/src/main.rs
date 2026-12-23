@@ -53,6 +53,22 @@ fn open_port(port: u16, target: Option<u16>) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn notify_update(app: AppHandle, version: String) -> Result<(), String> {
+    let version = semver::Version::parse(&version).map_err(|e| e.to_string())?;
+    app.notification()
+        .builder()
+        .title(format!("PortBar {version} is available"))
+        .body("Open PortBar settings to update.")
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn restart(app: AppHandle) {
+    app.request_restart();
+}
+
+#[tauri::command]
 fn notify_ports(app: AppHandle, ports: Vec<u16>) -> Result<(), String> {
     let ports = ports
         .into_iter()
@@ -255,6 +271,8 @@ fn main() {
             copy_port,
             open_port,
             notify_ports,
+            notify_update,
+            restart,
             tray_icon,
             legacy_preferences,
             updates::version,

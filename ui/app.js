@@ -526,6 +526,7 @@ function updateColumns(columns, focus, direction) {
 }
 
 async function checkUpdate(manual) {
+  if ($('#update').disabled) return
   $('#update').disabled = true
   $('#updateStatus').textContent = manual ? 'Checking for updates…' : ''
   try {
@@ -533,11 +534,23 @@ async function checkUpdate(manual) {
     if (version) {
       $('#settings').classList.add('available')
       $('#update').textContent = 'View release ' + version
-      $('#update').onclick = () => invoke('open_release').catch(error => {
-        $('#updateStatus').textContent = 'Cannot open release. ' + error
-      })
-      $('#updateStatus').textContent = ''
-      $('#upgrade').hidden = !await invoke('brew_available')
+      const managed = await invoke('brew_available')
+      $('#upgrade').hidden = !managed
+      $('#update').onclick = async () => {
+        try {
+          await invoke('open_release')
+          if (!managed) {
+            $('#restart').hidden = false
+            $('#updateStatus').textContent = 'Install the release, then restart PortBar if it is still open.'
+          }
+        } catch (error) {
+          $('#updateStatus').textContent = 'Cannot open release. ' + error
+        }
+      }
+      if (localStorage.getItem('portbar.notifiedRelease') !== version) {
+        await invoke('notify_update', { version })
+        localStorage.setItem('portbar.notifiedRelease', version)
+      }
     } else if (manual) $('#updateStatus').textContent = 'PortBar is up to date.'
   } catch (error) {
     if (manual) $('#updateStatus').textContent = 'Update check failed. ' + error
@@ -636,6 +649,7 @@ async function start() {
   $('#cancel').onclick = () => $('#confirm').close()
   $('#quit').onclick = () => command('quit')
   $('#update').onclick = () => checkUpdate(true)
+  $('#restart').onclick = () => command('restart')
   $('#upgrade').onclick = upgrade
   document.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'f' && !$('dialog[open]')) {
@@ -645,6 +659,7 @@ async function start() {
     }
   })
   checkUpdate(false)
+  setInterval(() => checkUpdate(false), 6 * 60 * 60 * 1000)
   $('#version').textContent = 'PortBar ' + await invoke('version')
 }
 

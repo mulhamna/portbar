@@ -136,7 +136,7 @@ Both interfaces recheck listener ownership before stopping a process. On Unix, P
 - **Container** rows show host → container port, runtime, container name and image. PortBar leaves PID and usage blank to avoid attributing a shared VM's resources to one service.
 - On macOS and Linux, PortBar reads `lsof` and `ps` with your permissions. Windows uses the native IPv4 and IPv6 listener tables. It shows lifetime average CPU use where available and leaves the project directory blank. Missing process metadata and system restrictions can limit results. Framework detection uses executable names, package.json dependencies and image names.
 - Docker detection uses the active local Unix socket or a local Docker Desktop named pipe on Windows. Podman detection uses the default loopback machine connection on macOS and Windows and local mode on Linux. For listeners inside WSL, run the Linux CLI in that distribution. Unavailable runtimes, remote connections and unpublished container ports may leave no mapping. PortBar never starts a VM.
-- The desktop checks GitHub Releases for updates on startup. Scanning runs locally. The CLI works without the desktop or an update check.
+- The desktop checks GitHub Releases for updates on startup and every six hours. It requests one system notification per new version. Homebrew cask users on macOS can select **Upgrade & restart**. For a manual installation, select **View release**, install the package, then select **Restart PortBar** if the app is still running. Scanning runs locally. The CLI works without the desktop or an update check.
 
 ## Build from source
 
