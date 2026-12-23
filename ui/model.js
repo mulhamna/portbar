@@ -35,13 +35,19 @@ export function identity(row) {
 }
 
 export function groups(rows, query, containers) {
-  const needle = query.trim().toLowerCase()
+  const terms = query.toLowerCase().match(/\S+/g) || []
   const groups = new Map()
   for (const row of [...rows].sort((a, b) => a.port - b.port)) {
     const c = row.container
     if (containers && !c) continue
-    if (needle && ![`:${row.port}`, row.process, row.project, row.path, row.pid, row.framework,
-      row.address, c?.name, c?.image, runtime(row), c?.port].join(' ').toLowerCase().includes(needle)) continue
+    if (terms.length) {
+      const fields = [row.port, row.process, row.project, row.path, row.pid, row.framework,
+        row.address, c?.name, c?.image, runtime(row), c?.port].join(' ').toLowerCase()
+      const matches = terms.every(term => /^:\d+$/.test(term)
+        ? term === ':' + row.port || (c && term === ':' + c.port)
+        : fields.includes(term))
+      if (!matches) continue
+    }
     const key = c ? JSON.stringify([c.runtime, c.name]) : row.path || row
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(row)

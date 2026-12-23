@@ -18,11 +18,14 @@ case "$(uname -s)" in
         stage=$(mktemp -d)
         trap 'rm -rf "$stage"' EXIT
         cp -R "$target/universal-apple-darwin/release/bundle/macos/PortBar.app" "$stage/"
+        lipo "$stage/PortBar.app/Contents/MacOS/portbar" -verify_arch arm64 x86_64
         ln -s /Applications "$stage/Applications"
         hdiutil create -volname PortBar -srcfolder "$stage" -ov -format UDZO "$out/PortBar-$version.dmg"
 
         cargo build --locked -p portbar-cli --release --target aarch64-apple-darwin --target x86_64-apple-darwin
         lipo -create "$target/"{aarch64,x86_64}-apple-darwin/release/portbar-cli -output "$stage/portbar-cli"
+        lipo "$stage/portbar-cli" -verify_arch arm64 x86_64
+        [[ $("$stage/portbar-cli" --version) == "portbar-cli $version" ]]
         tar -czf "$out/portbar-cli-$version-macos-universal.tar.gz" -C "$stage" portbar-cli
         ;;
     Linux)

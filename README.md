@@ -83,7 +83,7 @@ Download the appropriate file and SHA256SUMS from [Releases](https://github.com/
 | Control | Behavior |
 | --- | --- |
 | Filtered / All / Containers | Hide common background processes, include all visible listeners, or show published TCP mappings |
-| Search (⌘F or Ctrl+F) | Match ports, PIDs, processes, paths, frameworks, runtime names and images |
+| Search (⌘F or Ctrl+F) | Match ports, PIDs, processes, paths, frameworks, runtime names and images. Combine terms such as `podman cache` or use `:6379` for an exact host or container port. |
 | Watching | Refresh every three seconds. Pause to inspect a snapshot. |
 | Actions | Open a likely web service on localhost, copy the host port, or confirm stopping an eligible process or a mapped container |
 | Settings | Choose System, Light or Dark, customize the header and tray, and configure startup behavior and notifications |
