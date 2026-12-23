@@ -202,6 +202,7 @@ pub fn helper(process: &str) -> bool {
         "kiri",
         "virtiofs",
         "lima",
+        "ssh.sock [mux]", // Lima's shared SSH connection, which also carries Colima's docker.sock.
         "vfkit",
         "wsl",
         "vmmem",
@@ -311,6 +312,8 @@ mod tests {
         assert!(!local_pipe("npipe:////server/pipe/docker_engine"));
         assert!(!local_pipe("tcp://localhost:2375"));
         assert!(helper("wslrelay"));
+        assert!(helper("ssh.sock [mux]"));
+        assert!(!helper("ssh"));
     }
 
     #[test]
