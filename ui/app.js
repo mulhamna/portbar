@@ -63,7 +63,7 @@ function confirmStop(row) {
   }
   $('#terminate').onclick = async () => {
     $('#confirm').close()
-    message(`Stopping ${row.process}…`)
+    message(`Stopping ${c?.name || row.process}…`)
     if (c) await command('stop_container', {runtime: c.runtime, id: c.id, port: row.port}, 'Stopped ' + c.name)
     else await command('terminate', { pid: row.pid, port: row.port }, `Stopped ${row.process}`)
     refresh()
